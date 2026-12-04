@@ -3,6 +3,7 @@ using System.Data;
 using MySql.Data.MySqlClient;
 using System.Windows.Forms;
 using CajaPro.Datos;
+using CajaPro.Logica;
 
 namespace CajaPro
 {
@@ -19,9 +20,96 @@ namespace CajaPro
         private void FormClientes_Load(object sender, EventArgs e)
         {
             txtIDCliente.ReadOnly = true; // el ID lo numera la base
+            if (!Sesion.EsDueno) btnBaja.Visible = false; // solo el administrador da de baja clientes
             dgvClientes.CellClick += dgvClientes_CellClick;
+
+            // Validaciones al escribir
+            txtNombre.KeyPress += SoloLetras_KeyPress;
+            txtDNI.KeyPress += SoloNumeros_KeyPress;
+            textBox1.KeyPress += SoloNumeros_KeyPress; // teléfono
+            txtDNI.MaxLength = 8;
+
             RefrescarTabla();
         }
+
+        // ==========================================
+        // VALIDACIONES
+        // ==========================================
+
+        // Nombre: solo letras y espacios
+        private void SoloLetras_KeyPress(object sender, KeyPressEventArgs e)
+        {
+            if (!char.IsControl(e.KeyChar) && !char.IsLetter(e.KeyChar) && e.KeyChar != ' ')
+                e.Handled = true;
+        }
+
+        // DNI y teléfono: solo números
+        private void SoloNumeros_KeyPress(object sender, KeyPressEventArgs e)
+        {
+            if (!char.IsControl(e.KeyChar) && !char.IsDigit(e.KeyChar))
+                e.Handled = true;
+        }
+
+        // Validación final al guardar (agarra también el texto pegado con Ctrl+V)
+        private bool DatosValidos(string nombre, string dni, string tel, string email)
+        {
+            foreach (char c in nombre)
+            {
+                if (!char.IsLetter(c) && c != ' ')
+                {
+                    MessageBox.Show("El nombre solo puede contener letras.", "CajaPro", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    txtNombre.Focus();
+                    return false;
+                }
+            }
+
+            bool dniSoloNumeros = true;
+            foreach (char c in dni)
+            {
+                if (!char.IsDigit(c)) dniSoloNumeros = false;
+            }
+            if (!dniSoloNumeros || dni.Length < 7 || dni.Length > 8)
+            {
+                MessageBox.Show("El DNI debe tener 7 u 8 números.", "CajaPro", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                txtDNI.Focus();
+                return false;
+            }
+
+            if (tel != "")
+            {
+                bool telSoloNumeros = true;
+                foreach (char c in tel)
+                {
+                    if (!char.IsDigit(c)) telSoloNumeros = false;
+                }
+                if (!telSoloNumeros || tel.Length < 8 || tel.Length > 15)
+                {
+                    MessageBox.Show("El teléfono debe tener entre 8 y 15 números.", "CajaPro", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    textBox1.Focus();
+                    return false;
+                }
+            }
+
+            if (email != "")
+            {
+                try
+                {
+                    var m = new System.Net.Mail.MailAddress(email);
+                }
+                catch
+                {
+                    MessageBox.Show("El email no tiene un formato válido.", "CajaPro", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    textBox2.Focus();
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        // ==========================================
+        // TABLA
+        // ==========================================
         private void RefrescarTabla()
         {
             dgvClientes.Rows.Clear();
@@ -77,6 +165,10 @@ namespace CajaPro
                 return;
             }
 
+            // Validar tipo de dato y formato antes de tocar la base
+            if (!DatosValidos(nombre, dni, textBox1.Text.Trim(), textBox2.Text.Trim()))
+                return;
+
             if (dni == DniConsumidorFinal)
             {
                 MessageBox.Show("El DNI 00000000 está reservado para Consumidor Final.", "CajaPro", MessageBoxButtons.OK, MessageBoxIcon.Stop);
@@ -118,7 +210,6 @@ namespace CajaPro
                 cmd.Parameters.AddWithValue("@Dni", dni);
                 cmd.Parameters.AddWithValue("@Tel", textBox1.Text.Trim());
                 cmd.Parameters.AddWithValue("@Email", textBox2.Text.Trim());
-
 
                 if (esEdicion) cmd.Parameters.AddWithValue("@Id", id);
                 cmd.ExecuteNonQuery();
@@ -218,6 +309,7 @@ namespace CajaPro
                 textBox2.Text = row.Cells[5].Value?.ToString();
             }
         }
+
         // ========================================================
         // PUENTES PARA EL DISEÑADOR (los botones del formulario
         // están conectados a estos nombres, así que se mantienen)
@@ -225,7 +317,6 @@ namespace CajaPro
         private void btnGuardar_Click_1(object sender, EventArgs e)
         {
             btnGuardar_Click(sender, e);
-            
         }
 
         private void btnBaja_Click_1(object sender, EventArgs e)

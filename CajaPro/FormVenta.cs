@@ -25,8 +25,44 @@ namespace CajaPro
         // ==========================================
         private void FormVenta_Load(object sender, EventArgs e)
         {
+            // Validaciones al escribir
+            txtCodigoProducto.KeyPress += Codigo_KeyPress;
+            txtCodigoProducto.MaxLength = 20;
+
+            // Cantidad: entero entre 1 y 10000
+            numericUpDown1.DecimalPlaces = 0;
+            numericUpDown1.Minimum = 1;
+            numericUpDown1.Maximum = 10000;
+            numericUpDown1.Value = 1;
+
             CargarClientes();
             LimpiarPantallaVenta();
+        }
+
+        // ==========================================
+        // VALIDACIONES
+        // ==========================================
+
+        // Código de producto: letras, números y guion (igual que en Productos)
+        private void Codigo_KeyPress(object sender, KeyPressEventArgs e)
+        {
+            if (!char.IsControl(e.KeyChar) && !char.IsLetterOrDigit(e.KeyChar) && e.KeyChar != '-')
+                e.Handled = true;
+        }
+
+        // Validación final (agarra también el texto pegado con Ctrl+V)
+        private bool CodigoValido(string codigo)
+        {
+            foreach (char c in codigo)
+            {
+                if (!char.IsLetterOrDigit(c) && c != '-')
+                {
+                    MessageBox.Show("El código solo puede tener letras, números y guion.", "CajaPro", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    txtCodigoProducto.Focus();
+                    return false;
+                }
+            }
+            return true;
         }
 
         private void CargarClientes()
@@ -70,6 +106,9 @@ namespace CajaPro
                     MessageBox.Show("Por favor, ingrese o escanee el código del producto.", "CajaPro", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                     return;
                 }
+
+                if (!CodigoValido(codigo))
+                    return;
 
                 int cantidad = (int)numericUpDown1.Value;
                 if (cantidad <= 0)

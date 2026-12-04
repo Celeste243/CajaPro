@@ -7,6 +7,7 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Data;
 using System.Drawing;
+using System.Globalization;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
@@ -25,9 +26,142 @@ namespace CajaPro
 
         private void FormProductos_Load(object sender, EventArgs e)
         {
+            // Validaciones al escribir
+            txtCodigo.KeyPress += Codigo_KeyPress;
+            txtNombre.KeyPress += NombreProducto_KeyPress;
+            textBox1.KeyPress += SoloLetras_KeyPress;      // categoría
+            txtPrecio.KeyPress += SoloDecimal_KeyPress;
+
+            txtCodigo.MaxLength = 20;
+            txtNombre.MaxLength = 50;
+            textBox1.MaxLength = 30;
+            txtPrecio.MaxLength = 10;
+
+            // Stock: entero entre 0 y 100000
+            numericUpDown1.DecimalPlaces = 0;
+            numericUpDown1.Minimum = 0;
+            numericUpDown1.Maximum = 100000;
+
             RefrescarTabla();
         }
 
+        // ==========================================
+        // VALIDACIONES
+        // ==========================================
+
+        // Código: letras, números y guion
+        private void Codigo_KeyPress(object sender, KeyPressEventArgs e)
+        {
+            if (!char.IsControl(e.KeyChar) && !char.IsLetterOrDigit(e.KeyChar) && e.KeyChar != '-')
+                e.Handled = true;
+        }
+
+        // Nombre del producto: letras, números, espacio y algunos símbolos (ej: "Coca-Cola 1.5L")
+        private void NombreProducto_KeyPress(object sender, KeyPressEventArgs e)
+        {
+            if (!char.IsControl(e.KeyChar) && !char.IsLetterOrDigit(e.KeyChar) &&
+                " -.,/&%()".IndexOf(e.KeyChar) < 0)
+                e.Handled = true;
+        }
+
+        // Categoría: solo letras y espacios
+        private void SoloLetras_KeyPress(object sender, KeyPressEventArgs e)
+        {
+            if (!char.IsControl(e.KeyChar) && !char.IsLetter(e.KeyChar) && e.KeyChar != ' ')
+                e.Handled = true;
+        }
+
+        // Precio: solo números y un único separador decimal (acepta punto o coma)
+        private void SoloDecimal_KeyPress(object sender, KeyPressEventArgs e)
+        {
+            TextBox tb = (TextBox)sender;
+            string sep = CultureInfo.CurrentCulture.NumberFormat.NumberDecimalSeparator;
+
+            if (char.IsControl(e.KeyChar)) return;
+            if (char.IsDigit(e.KeyChar)) return;
+
+            if ((e.KeyChar == '.' || e.KeyChar == ',') && !tb.Text.Contains(sep))
+            {
+                e.KeyChar = sep[0]; // usa el separador de tu Windows
+                return;
+            }
+            e.Handled = true;
+        }
+
+        // Validación final (agarra también el texto pegado con Ctrl+V)
+        private bool DatosValidos(string codigo, string nombre, string categoria, out decimal precio)
+        {
+            precio = 0;
+
+            if (codigo == "" || nombre == "")
+            {
+                MessageBox.Show("El código y el nombre son obligatorios.", "CajaPro", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return false;
+            }
+
+            foreach (char c in codigo)
+            {
+                if (!char.IsLetterOrDigit(c) && c != '-')
+                {
+                    MessageBox.Show("El código solo puede tener letras, números y guion.", "CajaPro", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    txtCodigo.Focus();
+                    return false;
+                }
+            }
+
+            bool tieneLetra = false;
+            foreach (char c in nombre)
+            {
+                if (char.IsLetter(c)) tieneLetra = true;
+                if (!char.IsLetterOrDigit(c) && " -.,/&%()".IndexOf(c) < 0)
+                {
+                    MessageBox.Show("El nombre tiene caracteres no permitidos.", "CajaPro", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    txtNombre.Focus();
+                    return false;
+                }
+            }
+            if (!tieneLetra)
+            {
+                MessageBox.Show("El nombre del producto debe tener al menos una letra.", "CajaPro", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                txtNombre.Focus();
+                return false;
+            }
+
+            foreach (char c in categoria)
+            {
+                if (!char.IsLetter(c) && c != ' ')
+                {
+                    MessageBox.Show("La categoría solo puede contener letras.", "CajaPro", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    textBox1.Focus();
+                    return false;
+                }
+            }
+
+            if (!decimal.TryParse(txtPrecio.Text.Trim(), NumberStyles.Number, CultureInfo.CurrentCulture, out precio) || precio <= 0)
+            {
+                MessageBox.Show("Ingrese un precio válido mayor a 0 (solo números).", "CajaPro", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                txtPrecio.Focus();
+                return false;
+            }
+            if (precio != Math.Round(precio, 2))
+            {
+                MessageBox.Show("El precio no puede tener más de 2 decimales.", "CajaPro", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                txtPrecio.Focus();
+                return false;
+            }
+            if (precio > 99999999m)
+            {
+                MessageBox.Show("El precio es demasiado alto.", "CajaPro", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                txtPrecio.Focus();
+                return false;
+            }
+
+            return true;
+        }
+
+        // ==========================================
+        // TABLA
+        // ==========================================
         private void RefrescarTabla()
         {
             dgvProductos.Rows.Clear();
@@ -66,17 +200,10 @@ namespace CajaPro
         {
             string codigo = txtCodigo.Text.Trim();
             string nombre = txtNombre.Text.Trim();
+            string categoria = textBox1.Text.Trim();
 
-            if (codigo == "" || nombre == "")
-            {
-                MessageBox.Show("El código y el nombre son obligatorios.");
+            if (!DatosValidos(codigo, nombre, categoria, out decimal precio))
                 return;
-            }
-            if (!decimal.TryParse(txtPrecio.Text, out decimal precio) || precio <= 0)
-            {
-                MessageBox.Show("Ingrese un precio válido mayor a 0.");
-                return;
-            }
 
             Conexion cn = new Conexion();
             try
@@ -96,7 +223,7 @@ namespace CajaPro
                 MySqlCommand cmd = new MySqlCommand(sql, conexion);
                 cmd.Parameters.AddWithValue("@Codigo", codigo);
                 cmd.Parameters.AddWithValue("@Nombre", nombre);
-                cmd.Parameters.AddWithValue("@Categoria", textBox1.Text.Trim());
+                cmd.Parameters.AddWithValue("@Categoria", categoria);
                 cmd.Parameters.AddWithValue("@Precio", precio);
                 cmd.Parameters.AddWithValue("@Stock", (int)numericUpDown1.Value);
                 cmd.ExecuteNonQuery();
@@ -114,6 +241,7 @@ namespace CajaPro
                 cn.CerrarConexion();
             }
         }
+
         private void btnBaja_Click(object sender, EventArgs e)
         {
             string codigo = txtCodigo.Text.Trim();
@@ -182,22 +310,16 @@ namespace CajaPro
         {
             string codigo = txtCodigo.Text.Trim();
             string nombre = txtNombre.Text.Trim();
+            string categoria = textBox1.Text.Trim();
 
             if (codigo == "")
             {
                 MessageBox.Show("Tocá primero un producto de la tabla.", "CajaPro", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
-            if (nombre == "")
-            {
-                MessageBox.Show("El nombre es obligatorio.", "CajaPro", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+
+            if (!DatosValidos(codigo, nombre, categoria, out decimal precio))
                 return;
-            }
-            if (!decimal.TryParse(txtPrecio.Text, out decimal precio) || precio <= 0)
-            {
-                MessageBox.Show("Ingrese un precio válido mayor a 0.", "CajaPro", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                return;
-            }
 
             Conexion cn = new Conexion();
             try
@@ -207,7 +329,7 @@ namespace CajaPro
                     "WHERE Codigo=@Codigo",
                     cn.AbrirConexion());
                 cmd.Parameters.AddWithValue("@Nombre", nombre);
-                cmd.Parameters.AddWithValue("@Categoria", textBox1.Text.Trim());
+                cmd.Parameters.AddWithValue("@Categoria", categoria);
                 cmd.Parameters.AddWithValue("@Precio", precio);
                 cmd.Parameters.AddWithValue("@Stock", (int)numericUpDown1.Value);
                 cmd.Parameters.AddWithValue("@Codigo", codigo);
@@ -297,6 +419,7 @@ namespace CajaPro
             numericUpDown1.Value = 0;
             txtCodigo.Focus();
         }
+
         private void dgvProductos_CellClick(object sender, DataGridViewCellEventArgs e)
         {
             if (e.RowIndex < 0) return;
@@ -339,5 +462,3 @@ namespace CajaPro
         }
     }
 }
-
-        

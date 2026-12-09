@@ -217,6 +217,11 @@ namespace CajaPro
             lbl.Location = new Point(x, y);
         }
 
+        private void btnIngresar_Click_1(object sender, EventArgs e)
+        {
+
+        }
+
         private void EstilizarTextBox(TextBox tb, int x, int y)
         {
             tb.Font = new Font("Segoe UI", 12);
@@ -264,14 +269,17 @@ namespace CajaPro
             Conexion cn = new Conexion();
             try
             {
-                // Además del usuario y la clave, el rol tiene que coincidir con el botón elegido
+                // Además del usuario y la clave, el rol tiene que coincidir con el botón elegido.
+                // LOWER(Rol) ignora mayúsculas/minúsculas, y el botón Administrador
+                // acepta tanto el rol "dueno" como el rol "Administrador".
                 MySqlCommand cmd = new MySqlCommand(
                     "SELECT IdUsuario, Rol FROM Usuarios " +
-                    "WHERE NombreUsuario = @Usuario AND Clave = @Clave AND Rol = @Rol AND Estado = 1",
+                    "WHERE NombreUsuario = @Usuario AND Clave = @Clave AND Estado = 1 " +
+                    "AND (LOWER(Rol) = @Rol OR (@Rol = 'dueno' AND LOWER(Rol) = 'administrador'))",
                     cn.AbrirConexion());
                 cmd.Parameters.AddWithValue("@Usuario", usuario);
                 cmd.Parameters.AddWithValue("@Clave", HashearClave(clave));
-                cmd.Parameters.AddWithValue("@Rol", rolElegido);
+                cmd.Parameters.AddWithValue("@Rol", rolElegido.ToLower());
 
                 using (MySqlDataReader lector = cmd.ExecuteReader())
                 {
